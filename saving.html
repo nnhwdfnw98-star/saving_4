@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>暖心財務管家</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-soft: #fff9f0; /* 暖淡黃 */
+            --card-pink: #fff0f3; /* 淡粉 */
+            --accent-purple: #f3e5f5; /* 淡紫 */
+            --text-main: #5d4037;
+            --primary-btn: #ffb7b2;
+            --secondary-btn: #b2e2f2;
+            --success: #c5e1a5;
+            --danger: #ef9a9a;
+        }
+
+        body { 
+            font-family: -apple-system, "Microsoft JhengHei", sans-serif; 
+            background-color: var(--bg-soft); 
+            color: var(--text-main);
+            margin: 0; padding: 15px; 
+        }
+
+        .card { 
+            background: white; border-radius: 20px; padding: 18px; 
+            box-shadow: 0 4px 15px rgba(255, 182, 193, 0.2); 
+            margin-bottom: 15px; border: 1px solid var(--card-pink);
+        }
+
+        h2 { font-size: 1.3rem; color: #ad1457; margin-bottom: 15px; display: flex; align-items: center; }
+        
+        /* 表格與手機寬度優化 */
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 320px; }
+        th { background: var(--accent-purple); padding: 10px 5px; font-size: 13px; }
+        td { border-bottom: 1px solid var(--card-pink); padding: 8px 3px; }
+
+        input, select { 
+            border: 1px solid #ffe0e0; border-radius: 8px; padding: 8px;
+            width: 100%; box-sizing: border-box; background: #fffafb;
+        }
+
+        .num-input { text-align: right; font-family: monospace; }
+
+        /* 按鈕風格 */
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        button { 
+            border: none; border-radius: 12px; padding: 12px; font-weight: bold;
+            color: #5d4037; cursor: pointer; transition: 0.2s;
+        }
+        .btn-main { background: var(--primary-btn); }
+        .btn-sub { background: var(--accent-purple); }
+        .btn-add { background: var(--success); font-size: 12px; padding: 5px 10px; margin-top: 5px; }
+
+        /* 進度條 */
+        .progress-container { background: #eee; border-radius: 15px; height: 25px; margin: 10px 0; overflow: hidden; }
+        .progress-fill { 
+            background: linear-gradient(90deg, #ffb7b2, #f3e5f5); 
+            height: 100%; width: 0%; transition: 0.5s; 
+        }
+
+        .tax-tag { padding: 2px 6px; border-radius: 4px; font-size: 11px; color: white; }
+        .tax-taxable { background: #ef9a9a; } /* 應稅 */
+        .tax-free { background: #81c784; }    /* 免稅 */
+
+        .page { display: none; animation: fadeIn 0.3s; }
+        .active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div id="homePage" class="page active">
+    <div class="card" style="background: linear-gradient(135deg, #fff0f3 0%, #fff9f0 100%);">
+        <h2>🌸 設定月份與目標</h2>
+        <input type="month" id="dataMonth" onchange="switchMonth()" style="margin-bottom:15px;">
+        <label>年度儲蓄目標金額：</label>
+        <input type="text" id="goalAmount" class="num-input" placeholder="請輸入目標" oninput="formatAndCalc()">
+        <div class="progress-container"><div id="progressFill" class="progress-fill"></div></div>
+        <p id="progressStatus" style="text-align:center; font-weight:bold;"></p>
+    </div>
+
+    <div class="btn-grid">
+        <button class="btn-main" onclick="openPage('budgetPage')">📊 預算分頁</button>
+        <button class="btn-main" onclick="openPage('actualPage')">💰 實際分頁</button>
+        <button class="btn-sub" onclick="openPage('investPage')">📈 投資管理</button>
+        <button class="btn-sub" onclick="openPage('reportPage')">🏆 年度發表</button>
+    </div>
+</div>
+
+<div id="budgetPage" class="page">
+    <button onclick="openPage('homePage')">← 返回首頁</button>
+    <div class="card">
+        <h2 id="pageTitle">本月預算規劃</h2>
+        <div id="budgetApp"></div>
+    </div>
+</div>
+
+<div id="investPage" class="page">
+    <button onclick="openPage('homePage')">← 返回首頁</button>
+    <div class="card" style="background: var(--accent-purple);">
+        <h2>🧧 股票配息稅務分類</h2>
+        <div class="table-container">
+            <table id="stockTable">
+                <thead><tr><th>標的</th><th>金額</th><th>類別</th><th>標示</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button class="btn-add" onclick="addStockRow()">+ 新增配息明細</button>
+        </div>
+    </div>
+    
+    <div class="card" style="background: var(--bg-soft);">
+        <h2>🏦 定存追蹤</h2>
+        <div class="table-container">
+            <table id="fixedDepositTable">
+                <thead><tr><th>起始月</th><th>期間</th><th>利率%</th><th>到期日</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button class="btn-add" onclick="addFixedRow()">+ 新增定存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentData = {
+        goal: 0,
+        budget: { income: [], fixed: [], save: [] },
+        actual: { income: [], fixed: [], save: [] },
+        stocks: [],
+        fixedDeposits: []
+    };
+
+    // --- 初始化 ---
+    window.onload = () => {
+        const now = new Date();
+        document.getElementById('dataMonth').value = now.toISOString().slice(0, 7);
+        loadMonthData();
+    };
+
+    function openPage(id) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        if(id === 'investPage') renderInvest();
+    }
+
+    // --- 千分位與數字處理 ---
+    function formatAndCalc() {
+        let input = document.getElementById('goalAmount');
+        let val = input.value.replace(/,/g, '');
+        if(!isNaN(val) && val !== "") {
+            input.value = Number(val).toLocaleString();
+            updateProgress(Number(val));
+        }
+    }
+
+    function updateProgress(goal) {
+        // 假設從實際儲蓄中加總 (這裡先模擬一個數值)
+        let saved = 50000; 
+        let percent = goal > 0 ? Math.min((saved / goal) * 100, 100) : 0;
+        document.getElementById('progressFill').style.width = percent + '%';
+        document.getElementById('progressStatus').innerText = `目前達成率：${percent.toFixed(1)}%`;
+    }
+
+    // --- 投資與稅務邏輯 ---
+    function addStockRow() {
+        const tbody = document.querySelector('#stockTable tbody');
+        const row = tbody.insertRow();
+        row.innerHTML = `
+            <td><select><option>006208</option><option>00929</option></select></td>
+            <td><input type="number" class="num-input" placeholder="金額" onchange="calcTax(this)"></td>
+            <td>
+                <select onchange="calcTax(this)">
+                    <option value="54C">54C (股利)</option>
+                    <option value="p">收益平準金</option>
+                    <option value="cap">資本利得</option>
+                </select>
+            </td>
+            <td class="tax-info">-</td>
+        `;
+    }
+
+    function calcTax(el) {
+        const row = el.closest('tr');
+        const type = row.cells[2].querySelector('select').value;
+        const infoCell = row.cells[3];
+        
+        if(type === '54C') {
+            infoCell.innerHTML = '<span class="tax-tag tax-taxable">應稅(需併額)</span>';
+        } else {
+            infoCell.innerHTML = '<span class="tax-tag tax-free">免稅</span>';
+        }
+    }
+
+    function addFixedRow() {
+        const tbody = document.querySelector('#fixedDepositTable tbody');
+        const row = tbody.insertRow();
+        row.innerHTML = `
+            <td><input type="month"></td>
+            <td><input type="text" placeholder="12個月"></td>
+            <td><input type="number" step="0.01" placeholder="1.6"></td>
+            <td><input type="date"></td>
+        `;
+    }
+
+    // --- Excel 匯出 ---
+    function exportToExcel() {
+        alert("正在準備年度資料...");
+        // 此處整合 SheetJS 邏輯
+    }
+
+    function switchMonth() {
+        // 這裡實作 localStorage 讀取與跨月資料帶入 (如上個月的細項)
+        console.log("切換月份，讀取資料...");
+    }
+</script>
+
+</body>
+</html>
